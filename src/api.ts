@@ -1,3 +1,4 @@
+import { isSystemStatus } from './status.ts'
 import type { Event, ID, NotificationPage, Order, OrderState, Reservation, Recommendations, SeatMap, Showtime, ShowtimeDetail } from './types'
 
 export class ApiError extends Error {
@@ -73,6 +74,11 @@ async function request<T>(path: string, options: Request = {}): Promise<T> {
 function segment(id: ID) { return encodeURIComponent(id) }
 
 export const api = {
+  systemStatus: async (signal: AbortSignal) => {
+    const data = await request<unknown>('/system/status', { signal })
+    if (!isSystemStatus(data)) throw new ApiError(0, 'INVALID_RESPONSE', '系统状态格式异常。')
+    return data
+  },
   notifications: (buyer: ID, before: ID | null, signal: AbortSignal) =>
     request<NotificationPage>('/notifications?' + new URLSearchParams(before ? { before_id: before } : {}), { buyer, signal }),
   events: (after: ID | null = null) => request<{ items: Event[]; next_after_id: ID | null }>(

@@ -2,6 +2,7 @@
 import { ChevronDown, Ticket, UserRound } from 'lucide-vue-next'
 import { buyer, changeBuyer } from './identity'
 import { buyerOptions } from './domain'
+import SystemStatus from './SystemStatus.vue'
 </script>
 
 <template>
@@ -31,5 +32,6 @@ import { buyerOptions } from './domain'
   <footer class="shell footer">
     <RouterLink class="brand footer-brand" to="/"><span class="brand-icon"><Ticket :size="16" aria-hidden="true" /></span>SeatFlow</RouterLink>
     <span>影院购票演示 · 开发身份不提供登录认证</span>
+    <SystemStatus />
   </footer>
 </template>

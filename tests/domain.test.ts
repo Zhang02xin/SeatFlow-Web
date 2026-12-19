@@ -1,3 +1,4 @@
+import { duration, isSystemStatus } from '../src/status.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { clearIntent, countdown, layoutSeats, money, readIntent, saveIntent } from '../src/domain.ts'
@@ -58,4 +59,22 @@ test('推荐报价随同一建单意图保存，重试仍受价格保护', () =>
   saveIntent(storage, intent)
   assert.deepEqual(readIntent(storage, intent.buyer, intent.showtime), intent)
   assert.equal(canRetryReservation(new ApiError(409, 'PRICE_CHANGED', '')), false)
+})
+
+test('系统状态仅接受约定的服务、有效 UTC 时间与非负整秒', () => {
+  const sample = { service_name: 'SeatFlow', started_at: '2024-02-29T01:02:03Z', server_time: '2024-02-29T01:02:04Z', uptime_seconds: 1 }
+  assert.ok(isSystemStatus(sample))
+  for (const value of [null, {}, { ...sample, service_name: 'other' }, { ...sample, started_at: '2025-02-29T01:02:03Z' },
+    { ...sample, server_time: '2024-02-29T01:02:04' }, { ...sample, server_time: '2024-02-29T24:00:00Z' }]) {
+    assert.equal(isSystemStatus(value), false)
+  }
+  for (const uptime_seconds of [-1, 1.5, Infinity, NaN, '1', null, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(isSystemStatus({ ...sample, uptime_seconds }), false)
+  }
+})
+
+test('运行时长显示零秒、分钟及跨日时长', () => {
+  assert.equal(duration(0), '0 秒')
+  assert.equal(duration(60), '1 分钟 0 秒')
+  assert.equal(duration(90061), '1 天 1 小时 1 分钟 1 秒')
 })

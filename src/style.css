@@ -82,7 +82,7 @@ main { flex: 1; }
 .notice.success { color: #116543; border-color: #d0ebdc; background: #ebf9ef; }
 .text-button { padding: 4px 0; background: none; border: 0; color: #5836c0; font-weight: 700; cursor: pointer; }
 .text-button:disabled { opacity: .5; }
-.footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-block: 18px 21px; border-top: 1px solid #e7e2f2; margin-top: auto; color: #665b78; font-size: 12px; }
+.footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding-block: 18px 21px; border-top: 1px solid #e7e2f2; margin-top: auto; color: #665b78; font-size: 12px; }
 .footer-brand { font-size: 16px; color: var(--ink); }
 .footer-brand .brand-icon { width: 28px; height: 28px; border-radius: 8px; }
 .inner-page { padding-block: 25px 42px; }
@@ -203,3 +203,7 @@ main { flex: 1; }
   .order-card-end div { margin: 0; }
 }
 @media (max-width: 370px) { .topbar-inner { column-gap: 7px; } .topbar nav { gap: 7px; } }
+
+@media (max-width: 600px) {
+  .footer > span { order: 1; width: 100%; }
+}
