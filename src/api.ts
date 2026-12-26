@@ -1,4 +1,4 @@
-import type { Event, ID, NotificationPage, Order, OrderState, Reservation, Recommendations, SeatMap, Showtime, ShowtimeDetail } from './types'
+import type { Event, ID, NotificationPage, Order, OrderState, Reservation, Recommendations, SeatMap, ShowtimeSummary, ShowtimeDetail } from './types'
 
 export class ApiError extends Error {
   readonly status: number
@@ -83,7 +83,7 @@ export const api = {
     const page = await request<{ items: Event[] }>('/events?' + new URLSearchParams({ limit: '1', after_id: after }), { signal })
     return page.items.find(event => event.id === id)
   },
-  showtimes: (id: ID) => request<{ items: Showtime[] }>('/events/' + segment(id) + '/showtimes'),
+  showtimes: (id: ID) => request<{ items: ShowtimeSummary[] }>('/events/' + segment(id) + '/showtimes'),
   showtime: (id: ID, signal?: AbortSignal) => request<ShowtimeDetail>('/showtimes/' + segment(id), { signal }),
   seats: (id: ID, signal?: AbortSignal, fresh = false) => request<SeatMap>('/showtimes/' + segment(id) + '/seats', { signal, fresh }),
   recommend: (id: ID, params: URLSearchParams, signal: AbortSignal) =>

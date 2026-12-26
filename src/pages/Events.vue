@@ -3,15 +3,16 @@ import { computed, onMounted, ref } from 'vue'
 import { ArrowDown, ArrowRight, CalendarDays, MapPin } from 'lucide-vue-next'
 import { api, errorText } from '../api'
 import { dateTime } from '../domain'
-import type { Event, ID, Showtime } from '../types'
+import type { Event, ID, ShowtimeSummary } from '../types'
 
-type Card = Event & { shows: Showtime[]; chosen: ID; error?: string }
+type Card = Event & { shows: ShowtimeSummary[]; chosen: ID; error?: string }
 const cards = ref<Card[]>([])
 const cursor = ref<ID | null>(null)
 const loading = ref(false)
 const error = ref('')
 const featured = computed(() => cards.value[0])
 const featuredShow = computed(() => featured.value?.shows.find(show => show.sale_open) ?? featured.value?.shows[0])
+const saleLabels: Record<ShowtimeSummary['sale_state'], string> = { UPCOMING: '尚未开售', ON_SALE: '售票中', CLOSED: '已停售' }
 const art: Record<string, string> = { '201': 'violet', '202': 'gold', '203': 'cyan', '204': 'violet' }
 function poster(id: ID) { return 'poster-' + (art[id] ?? 'violet') }
 
@@ -40,11 +41,6 @@ async function load(next = false) {
   } finally { loading.value = false }
 }
 function activeShow(card: Card) { return card.shows.find(show => show.id === card.chosen) }
-function sale(show: Showtime) {
-  if (show.status === 'CLOSED') return '已停售'
-  if (show.sale_open) return '售票中'
-  return Date.now() < Date.parse(show.sales_open_at) ? '尚未开售' : '已停售'
-}
 onMounted(() => { void load() })
 </script>
 
@@ -72,7 +68,7 @@ onMounted(() => { void load() })
         <article v-for="card in cards" :key="card.id" class="event-card">
           <div class="event-poster" :class="poster(card.id)" aria-hidden="true"></div>
           <div class="event-card-body">
-            <div class="event-title"><h3>{{ card.title }}</h3><span v-if="activeShow(card)" class="chip" :class="{ live: sale(activeShow(card)!) === '售票中' }">{{ sale(activeShow(card)!) }}</span></div>
+            <div class="event-title"><h3>{{ card.title }}</h3><span v-if="activeShow(card)" class="chip" :class="{ live: activeShow(card)!.sale_open }">{{ saleLabels[activeShow(card)!.sale_state] }}</span></div>
             <div v-if="activeShow(card)" class="event-meta">
               <div><CalendarDays :size="16" />{{ dateTime(activeShow(card)!.starts_at, activeShow(card)!.venue.time_zone) }}</div>
               <div><MapPin :size="16" />{{ activeShow(card)!.venue.name }}</div>
