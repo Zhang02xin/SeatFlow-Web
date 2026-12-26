@@ -3,16 +3,15 @@ import { computed, onMounted, ref } from 'vue'
 import { ArrowDown, ArrowRight, CalendarDays, MapPin } from 'lucide-vue-next'
 import { api, errorText } from '../api'
 import { dateTime } from '../domain'
-import type { Event, ID, Showtime, ShowtimeDetail } from '../types'
+import type { Event, ID, Showtime } from '../types'
 
 type Card = Event & { shows: Showtime[]; chosen: ID; error?: string }
 const cards = ref<Card[]>([])
-const details = ref<Record<string, ShowtimeDetail>>({})
 const cursor = ref<ID | null>(null)
 const loading = ref(false)
 const error = ref('')
 const featured = computed(() => cards.value[0])
-const featuredShow = computed(() => featured.value?.shows.find(show => details.value[show.id]?.sale_open) ?? featured.value?.shows[0])
+const featuredShow = computed(() => featured.value?.shows.find(show => show.sale_open) ?? featured.value?.shows[0])
 const art: Record<string, string> = { '201': 'violet', '202': 'gold', '203': 'cyan', '204': 'violet' }
 function poster(id: ID) { return 'poster-' + (art[id] ?? 'violet') }
 
@@ -20,9 +19,8 @@ async function loadCard(card: Card) {
   card.error = ''
   try {
     card.shows = (await api.showtimes(card.id)).items
-    await Promise.allSettled(card.shows.map(async show => { details.value[show.id] = await api.showtime(show.id) }))
     if (!card.shows.some(show => show.id === card.chosen)) {
-      card.chosen = card.shows.find(show => details.value[show.id]?.sale_open)?.id ?? card.shows[0]?.id ?? ''
+      card.chosen = card.shows.find(show => show.sale_open)?.id ?? card.shows[0]?.id ?? ''
     }
   } catch (failure) { card.error = errorText(failure) }
 }
@@ -43,11 +41,9 @@ async function load(next = false) {
 }
 function activeShow(card: Card) { return card.shows.find(show => show.id === card.chosen) }
 function sale(show: Showtime) {
-  const info = details.value[show.id]
   if (show.status === 'CLOSED') return '已停售'
-  if (!info) return '售卖状态待确认'
-  if (info.sale_open) return '售票中'
-  return Date.now() < Date.parse(info.sales_open_at) ? '尚未开售' : '已停售'
+  if (show.sale_open) return '售票中'
+  return Date.now() < Date.parse(show.sales_open_at) ? '尚未开售' : '已停售'
 }
 onMounted(() => { void load() })
 </script>

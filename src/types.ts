@@ -4,10 +4,12 @@ export type SeatStatus = 'AVAILABLE' | 'HELD' | 'SOLD' | 'DISABLED'
 export type OrderStatus = 'PENDING_PAYMENT' | 'PAID' | 'CANCELLED' | 'EXPIRED'
 export type Event = { id: ID; title: string }
 export type Venue = { id: ID; name: string; time_zone: string }
-export type Showtime = { id: ID; starts_at: string; status: 'ON_SALE' | 'CLOSED'; venue: Venue }
+export type Showtime = {
+  id: ID; starts_at: string; status: 'ON_SALE' | 'CLOSED'; venue: Venue
+  sales_open_at: string; sale_open: boolean
+}
 export type ShowtimeDetail = Showtime & {
-  event_id: ID; ends_at: string; sales_open_at: string; sales_close_at: string
-  sale_open: boolean; currency: string
+  event_id: ID; ends_at: string; sales_close_at: string; currency: string
 }
 export type Seat = {
   seat_id: ID; section_code: string; row_code: string; seat_label: string
