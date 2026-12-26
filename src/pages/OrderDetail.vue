@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { ArrowLeft, CalendarDays, CircleCheck, Clock3, CreditCard, MapPin, RefreshCw, Ticket } from 'lucide-vue-next'
+import { ArrowLeft, CalendarDays, CircleCheck, Clock3, CreditCard, MapPin, RefreshCw, Ticket, X } from 'lucide-vue-next'
 import { useRoute } from 'vue-router'
 import { api, errorText } from '../api'
 import { buyer } from '../identity'
@@ -14,6 +14,7 @@ const busy = ref(false)
 const loading = ref(false)
 const issue = ref('')
 const actionIssue = ref('')
+const cancelDialog = ref<HTMLDialogElement | null>(null)
 const now = ref(Date.now())
 const remaining = computed(() => order.value ? countdown(order.value.expires_at, now.value) : null)
 const awaiting = computed(() => order.value?.status === 'PENDING_PAYMENT')
@@ -51,6 +52,18 @@ async function act(action: 'pay' | 'cancel') {
     if (active) void refresh()
   }
 }
+
+function openCancelDialog() {
+  if (!busy.value && awaiting.value) cancelDialog.value?.showModal()
+}
+
+function confirmCancel() {
+  const dialog = cancelDialog.value
+  if (!dialog?.open || busy.value || loading.value || !awaiting.value) return
+  dialog.close()
+  void act('cancel')
+}
+
 let clock: ReturnType<typeof setInterval>
 let poll: ReturnType<typeof setInterval>
 onMounted(() => {
@@ -85,7 +98,18 @@ onUnmounted(() => { active = false; read?.abort(); clearInterval(clock); clearIn
           <div class="countdown"><span>预留剩余时间</span><strong data-test="countdown">{{ remaining?.label }}</strong></div>
           <p v-if="remaining?.seconds === 0" class="notice" data-test="awaiting-release">已到预留截止时间，座位仍可能被占用。页面会等后台更新订单状态。</p>
           <button class="button primary wide" :disabled="busy" @click="act('pay')"><CreditCard :size="18" /> 模拟支付</button>
-          <button class="button outline wide secondary-action" :disabled="busy" @click="act('cancel')">取消订单</button>
+          <button class="button outline wide secondary-action" aria-haspopup="dialog" :disabled="busy" @click="openCancelDialog">取消订单</button>
+          <dialog ref="cancelDialog" class="panel cancel-dialog" aria-labelledby="cancel-title" aria-describedby="cancel-description">
+            <div class="cancel-dialog-heading">
+              <h2 id="cancel-title">确认取消订单？</h2>
+              <button type="button" class="icon-button" aria-label="关闭" @click="cancelDialog?.close()"><X :size="20" aria-hidden="true" /></button>
+            </div>
+            <p id="cancel-description">取消后将释放此订单预留的座位。</p>
+            <div class="cancel-dialog-actions">
+              <button type="button" class="button outline" autofocus @click="cancelDialog?.close()">返回</button>
+              <button type="button" class="button primary" :disabled="busy || loading" @click="confirmCancel">确认取消</button>
+            </div>
+          </dialog>
         </template>
         <p v-else-if="order.status === 'PAID'" class="notice success">支付已确认，座位已售出。</p>
         <p v-else class="notice">订单已关闭，后台已释放本单座位。历史明细仍可查看。</p>
@@ -100,3 +124,17 @@ onUnmounted(() => { active = false; read?.abort(); clearInterval(clock); clearIn
     </div>
   </main>
 </template>
+
+<style scoped>
+.cancel-dialog {
+  color: inherit;
+  width: min(420px, calc(100% - 32px));
+  padding: 22px;
+  box-shadow: 0 16px 48px #21164238;
+}
+.cancel-dialog::backdrop { background: #21164280; }
+.cancel-dialog-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.cancel-dialog-heading h2 { font-size: 21px; }
+.cancel-dialog p { margin-top: 8px; color: var(--muted); }
+.cancel-dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+</style>
