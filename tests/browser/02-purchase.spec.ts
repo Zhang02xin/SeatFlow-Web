@@ -178,3 +178,23 @@ test('已选八座后拒绝第九座，用户仍可移除和替换', async ({pag
   await expect(seat(page,'1013')).toHaveAttribute('aria-pressed','true')
   await expect(page.locator('.selection-list li')).toHaveCount(8)
 })
+
+
+test('订单加载更多后刷新回到第一页', async ({ page }) => {
+  const cursors: (string | null)[] = []
+  const order = (id: string) => ({ id, status: 'PAID', seat_count: 1, total_minor: '1200', currency: 'CNY', event: { id: '1', title: 'Fixture event', description: '', poster_url: '', category: '', duration_minutes: 100 }, venue: { id: '1', name: 'Fixture venue', time_zone: 'Asia/Shanghai' }, created_at: '2026-01-01T00:00:00Z', expires_at: null, paid_at: '2026-01-01T00:00:00Z', closed_at: null, showtime: { id: '1', starts_at: '2026-01-02T00:00:00Z', ends_at: '2026-01-02T02:00:00Z' }, items: [{ seat_id: id, section_code: 'A', row_code: '1', seat_label: id, unit_price_minor: '1200' }] })
+  await page.route('**/api/v1/orders?*', async route => {
+    const cursor = new URL(route.request().url()).searchParams.get('cursor')
+    cursors.push(cursor)
+    const refreshed = cursors.length === 3
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [order(refreshed ? 'first' : cursor ? 'second' : 'first')], next_cursor: 'next' }) })
+  })
+  await page.goto('/orders')
+  await expect(page.locator('[data-order-id="first"]')).toBeVisible()
+  await page.getByRole('button', { name: '加载更多订单' }).click()
+  await expect(page.locator('[data-order-id="second"]')).toBeVisible()
+  await page.getByRole('button', { name: '刷新订单' }).click()
+  await expect(page.locator('[data-order-id="first"]')).toBeVisible()
+  await expect(page.locator('[data-order-id="second"]')).toHaveCount(0)
+  expect(cursors).toEqual([null, 'next', null])
+})

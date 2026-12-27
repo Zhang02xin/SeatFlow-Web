@@ -1,33 +1,17 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { ref } from 'vue'
 import { ArrowDown, ArrowRight, RefreshCw, Ticket } from 'lucide-vue-next'
 import { api, errorText } from '../api'
+import { useCursorPage } from '../composables/useCursorPage'
 import { dateTime, money, orderStatus, seatLabel } from '../domain'
 import { buyer } from '../identity'
 import type { ID, Order } from '../types'
 
 const owner = buyer.value
-const controller = new AbortController()
-const orders = ref<Order[]>([])
-const cursor = ref<string | null>(null)
-const busy = ref(false)
+const page = useCursorPage<Order, string>((cursor, signal) => api.orders(owner, cursor, signal).then(result => ({ items: result.items, next: result.next_cursor })), errorText)
+const { items: orders, cursor, busy, error, loaded, signal, load } = page
 const cancelling = ref<ID>()
-const error = ref('')
-const loaded = ref(false)
-async function load(next = false) {
-  if (busy.value || controller.signal.aborted) return
-  busy.value = true
-  error.value = ''
-  try {
-    const result = await api.orders(owner, next ? cursor.value : null, controller.signal)
-    if (controller.signal.aborted) return
-    orders.value = next ? [...orders.value, ...result.items] : result.items
-    cursor.value = result.next_cursor
-    loaded.value = true
-  } catch (failure) {
-    if (!controller.signal.aborted) error.value = errorText(failure)
-  } finally { busy.value = false }
-}
+
 async function cancel(order: Order) {
   if (cancelling.value || busy.value) return
   cancelling.value = order.id
@@ -35,18 +19,17 @@ async function cancel(order: Order) {
   try {
     Object.assign(order, await api.orderAction(owner, order.id, 'cancel'))
   } catch (failure) {
-    if (!controller.signal.aborted) error.value = errorText(failure)
+    if (!signal.aborted) error.value = errorText(failure)
     try {
-      Object.assign(order, await api.order(owner, order.id, controller.signal))
+      Object.assign(order, await api.order(owner, order.id, signal))
     } catch { /* 保留本次操作反馈，用户可以手动刷新。 */ }
   } finally { cancelling.value = undefined }
 }
-onMounted(() => { void load() })
-onUnmounted(() => controller.abort())
+
 </script>
 
 <template>
-  <main class="shell inner-page order-page orders-page">
+  <main class="shell inner-page order-page">
     <div class="page-heading">
       <div><p class="eyebrow">订单记录</p><h1>我的订单</h1><p>查看用户 {{ owner }} 的购票记录。</p></div>
       <button class="button outline compact" :disabled="busy || !!cancelling" @click="load()"><RefreshCw :size="15" /> 刷新订单</button>
