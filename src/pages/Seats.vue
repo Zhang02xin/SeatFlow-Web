@@ -3,19 +3,21 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ArrowLeft, ArrowRight, Clock3, MapPin, Minus, Plus, RefreshCw, Ticket, X } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { api, canRetryReservation, errorText } from '../api'
-import { clearIntent, dateTime, layoutSeats, money, readIntent, saveIntent, seatLabel, seatStatus, type PendingReservation } from '../domain'
+import { clearIntent, dateTime, layoutSeats, mergeAvailability, money, readIntent, saveIntent, seatLabel, snapshotAtLeast, type PendingReservation } from '../domain'
 import { buyer } from '../identity'
 import SeatAdvisor from './SeatAdvisor.vue'
-import type { Choice, ID, Seat, SeatMap, SeatStatus, ShowtimeDetail } from '../types'
+import type { Choice, ID, LayoutSeat, SeatAvailability, SeatLayout, ShowtimeDetail } from '../types'
 
 const route = useRoute()
 const router = useRouter()
 const id = String(route.params.id)
+const responseShowtimeID = id.replace(/^0+(?=[0-9])/, '')
 const owner = buyer.value
 const controller = new AbortController()
 const show = ref<ShowtimeDetail>()
 const title = ref('')
-const map = ref<SeatMap>()
+const map = ref<SeatLayout>()
+const layoutOutdated = ref(false)
 const refreshing = ref(false)
 const busy = ref(false)
 const issue = ref('')
@@ -27,7 +29,7 @@ const recommendation = ref<Choice>()
 const searching = ref(false)
 const section = ref('')
 const zoom = ref(1)
-const states: (SeatStatus | 'SELECTED')[] = ['AVAILABLE', 'HELD', 'SOLD', 'DISABLED', 'SELECTED']
+const states = { AVAILABLE: '可选', UNAVAILABLE: '不可选', SELECTED: '已选择' }
 const groups = computed(() => layoutSeats(map.value?.seats ?? []))
 const activeGroup = computed(() => groups.value.find(group => group.code === section.value))
 const availableCount = computed(() => map.value?.seats.filter(seat => seat.selectable).length ?? 0)
@@ -45,33 +47,70 @@ const checkedAt = computed(() => map.value && new Intl.DateTimeFormat('zh-CN', {
   timeZone: show.value?.venue.time_zone,
 }).format(new Date(map.value.snapshot_at)))
 
+function isCurrent(response: SeatAvailability, minimum = map.value?.snapshot_at) {
+  return !controller.signal.aborted && response.showtime_id === responseShowtimeID &&
+    (!minimum || snapshotAtLeast(response.snapshot_at, minimum))
+}
+
+function applyLayout(fresh: SeatLayout) {
+  const currencyChanged = map.value && map.value.currency !== fresh.currency
+  map.value = fresh
+  if (!groups.value.some(group => group.code === section.value)) section.value = groups.value[0]?.code ?? ''
+  if (!pending.value) {
+    if (recommendation.value && (currencyChanged || !matchesMap(recommendation.value))) {
+      recommendation.value = undefined
+      selection.value = []
+      changeNotice.value = '推荐座位的状态或价格已变化，请重新推荐。'
+    }
+    const clean = selection.value.filter(seat => byId.value.get(seat)?.selectable)
+    if (clean.length < selection.value.length) changeNotice.value = '座位状态有变化，已移除不可选的座位。'
+    selection.value = clean
+  }
+  issue.value = ''
+}
+
 let queuedRefresh = false
+let recoverySnapshot: string | undefined
 async function refresh(freshRead = false) {
   if (controller.signal.aborted) return
   if (refreshing.value) {
-    queuedRefresh ||= freshRead
+    // 补拉已强制回源。后续触发可重试失败的补拉。
+    queuedRefresh ||= freshRead && !layoutOutdated.value
     return
   }
   refreshing.value = true
   try {
-    const fresh = await api.seats(id, controller.signal, freshRead)
-    if (controller.signal.aborted) return
-    const currencyChanged = map.value && map.value.currency !== fresh.currency
-    map.value = fresh
-    if (!groups.value.some(group => group.code === section.value)) section.value = groups.value[0]?.code ?? ''
-    if (!pending.value) {
-      if (recommendation.value && (currencyChanged || !matchesMap(recommendation.value))) {
-        recommendation.value = undefined
-        selection.value = []
-        changeNotice.value = '推荐座位的状态或价格已变化，请重新推荐。'
-      }
-      const clean = selection.value.filter(seat => byId.value.get(seat)?.selectable)
-      if (clean.length < selection.value.length) changeNotice.value = '座位状态有变化，已移除不可选的座位。'
-      selection.value = clean
+    const current = map.value
+    if (!current) {
+      const first = await api.seatLayout(id, controller.signal, freshRead)
+      if (isCurrent(first)) applyLayout(first)
+      return
     }
-    issue.value = ''
+    if (!layoutOutdated.value) {
+      const fresh = await api.availability(id, controller.signal, freshRead)
+      if (!isCurrent(fresh)) return
+      const merged = mergeAvailability(current, fresh)
+      if (merged) {
+        applyLayout(merged)
+        return
+      }
+      layoutOutdated.value = true
+      queuedRefresh = false
+      recoverySnapshot = fresh.snapshot_at
+    }
+    const layout = await api.seatLayout(id, controller.signal, true)
+    if (controller.signal.aborted) return
+    if (!isCurrent(layout, recoverySnapshot)) {
+      issue.value = '座位布局刷新失败，请重试。'
+      return
+    }
+    applyLayout(layout)
+    recoverySnapshot = undefined
+    layoutOutdated.value = false
   } catch (failure) {
-    if (!controller.signal.aborted) issue.value = errorText(failure)
+    if (!controller.signal.aborted) {
+      issue.value = (layoutOutdated.value ? '座位布局刷新失败。' : '') + errorText(failure)
+    }
   } finally {
     refreshing.value = false
     if (queuedRefresh) {
@@ -98,7 +137,7 @@ function matchesMap(choice: Choice) {
   })
 }
 function applyChoice(choice?: Choice) {
-  if (busy.value || pending.value) return
+  if (busy.value || pending.value || layoutOutdated.value || controller.signal.aborted) return
   recommendation.value = undefined
   changeNotice.value = ''
   bookingIssue.value = ''
@@ -113,8 +152,8 @@ function applyChoice(choice?: Choice) {
   recommendation.value = choice
   selection.value = choice.seats.map(seat => seat.seat_id)
 }
-function choose(seat: Seat) {
-  if (pending.value || busy.value || searching.value || !seat.selectable) return
+function choose(seat: LayoutSeat) {
+  if (pending.value || busy.value || searching.value || layoutOutdated.value || !seat.selectable) return
   recommendation.value = undefined
   changeNotice.value = ''
   bookingIssue.value = ''
@@ -128,7 +167,7 @@ function remove(seat: ID) {
   selection.value = selection.value.filter(value => value !== seat)
 }
 async function submit() {
-  if (searching.value || busy.value || refreshing.value || (!pending.value && (!selection.value.length || !map.value?.sale_open))) return
+  if (searching.value || busy.value || refreshing.value || (!pending.value && (layoutOutdated.value || !selection.value.length || !map.value?.sale_open))) return
   bookingIssue.value = ''
   let intent = pending.value
   if (!intent) {
@@ -193,7 +232,7 @@ onUnmounted(() => { clearInterval(poll); controller.abort() })
         <p v-else-if="map && !groups.length" class="notice">该场次暂无座位库存。</p>
         <template v-if="map && groups.length">
           <SeatAdvisor v-if="map.sale_open" :key="map.currency" :map="map" :sections="groups.map(group => group.code)" :active="recommendation"
-            :disabled="!!pending || busy || refreshing" :signal="controller.signal" @select="applyChoice" @searching="searching = $event" />
+            :disabled="!!pending || busy || refreshing || layoutOutdated" :signal="controller.signal" @select="applyChoice" @searching="searching = $event" />
           <div class="map-tools">
             <div class="zones" aria-label="影厅区域">
               <button v-for="band in priceBands" :key="band.code" :aria-pressed="section === band.code" class="zone" @click="section = band.code">{{ band.code }} 区 <span>{{ band.price }}</span></button>
@@ -213,18 +252,18 @@ onUnmounted(() => { clearInterval(poll); controller.abort() })
                   <div v-for="segment in row.segments" :key="segment.number" class="seat-segment"
                     :style="{ gridTemplateColumns: 'repeat(' + segment.width + ', var(--seat-size))' }">
                     <button v-for="seat in segment.seats" :key="seat.seat_id" class="seat"
-                      :class="selection.includes(seat.seat_id) ? 'SELECTED' : seat.status"
-                      :style="{ gridColumn: seat.position_in_segment }" :data-seat-id="seat.seat_id" :data-status="seat.status"
-                      :aria-label="seatLabel(seat) + '，' + seatStatus[seat.status]"
+                      :class="selection.includes(seat.seat_id) ? 'SELECTED' : (seat.selectable ? 'AVAILABLE' : 'UNAVAILABLE')"
+                      :style="{ gridColumn: seat.position_in_segment }" :data-seat-id="seat.seat_id" :data-status="seat.selectable ? 'AVAILABLE' : 'UNAVAILABLE'"
+                      :aria-label="seatLabel(seat) + '，' + (seat.selectable ? states.AVAILABLE : states.UNAVAILABLE)"
                       :title="seatLabel(seat) + ' · ' + money(seat.price_minor, currency)"
                       :aria-pressed="selection.includes(seat.seat_id)"
-                      :disabled="!seat.selectable || busy || searching || !!pending" @click="choose(seat)">{{ seat.seat_label }}</button>
+                      :disabled="!seat.selectable || busy || searching || !!pending || layoutOutdated" @click="choose(seat)">{{ seat.seat_label }}</button>
                   </div>
                 </div>
               </div>
             </div>
           </div>
-          <div class="legend"><span v-for="state in states" :key="state"><i :class="state"></i>{{ state === 'SELECTED' ? '已选择' : seatStatus[state] }}</span></div>
+          <div class="legend"><span v-for="(label, state) in states" :key="state"><i :class="state"></i>{{ label }}</span></div>
         </template>
       </section>
       <aside class="panel summary-panel" aria-labelledby="selection-heading">
@@ -241,7 +280,7 @@ onUnmounted(() => { clearInterval(poll); controller.abort() })
         <p v-if="bookingIssue" class="notice error" role="alert" data-test="booking-error">{{ bookingIssue }}</p>
         <p v-if="pending && !busy" class="notice" data-test="pending-intent">原购票请求已保留。重试时会提交同一组座位及同一请求键。</p>
         <div class="summary-total"><span>预估合计</span><strong>{{ map ? money(subtotal.toString(), currency) : '—' }}</strong></div>
-        <button class="button primary wide" :disabled="busy || refreshing || searching || (!pending && (!selection.length || !map?.sale_open))" @click="submit">
+        <button class="button primary wide" :disabled="busy || refreshing || searching || (!pending && (layoutOutdated || !selection.length || !map?.sale_open))" @click="submit">
           {{ busy ? '正在确认…' : pending ? '重试原请求' : '确认选座' }} <ArrowRight :size="18" />
         </button>
         <p class="fine-print">座位图展示实时查询结果，成功建单后才会预留座位。</p>

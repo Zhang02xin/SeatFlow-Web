@@ -14,7 +14,7 @@ test('真实五分钟到期由 Worker 关闭并释放占用', async ({ page, bro
   try {
     const other = await viewer.newPage()
     await other.goto(firstShow)
-    await expect(seat(other,'1023')).toHaveAttribute('data-status','HELD')
+    await expect(seat(other,'1023')).toHaveAttribute('data-status','UNAVAILABLE')
     await expect(seat(other,'1023')).toBeDisabled()
     await page.bringToFront()
     await expect(page.getByTestId('order-status')).toHaveText('已过期',{timeout:325_000})

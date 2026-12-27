@@ -9,13 +9,16 @@ export type ShowtimeDetail = Showtime & {
   event_id: ID; ends_at: string; sales_open_at: string; sales_close_at: string
   sale_open: boolean; currency: string
 }
-export type Seat = {
-  seat_id: ID; section_code: string; row_code: string; seat_label: string
-  segment_no: number; position_in_segment: number; price_minor: Minor; status: SeatStatus; selectable: boolean
+export type AvailableSeat = { seat_id: ID; price_minor: Minor; selectable: boolean }
+export type LayoutSeat = AvailableSeat & {
+  section_code: string; row_code: string; seat_label: string
+  segment_no: number; position_in_segment: number
 }
-export type SeatMap = {
-  showtime_id: ID; snapshot_at: string; sale_open: boolean; currency: string; seats: Seat[]
+export type Seat = LayoutSeat & { status: SeatStatus }
+export type SeatAvailability<T extends AvailableSeat = AvailableSeat> = {
+  showtime_id: ID; snapshot_at: string; sale_open: boolean; currency: string; seats: T[]
 }
+export type SeatLayout = SeatAvailability<LayoutSeat>
 export type OrderState = { id: ID; status: OrderStatus; expires_at: string; paid_at: string | null; closed_at: string | null }
 export type Item = { seat_id: ID; section_code: string; row_code: string; seat_label: string; unit_price_minor: Minor }
 export type Order = OrderState & {

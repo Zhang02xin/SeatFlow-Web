@@ -1,8 +1,5 @@
-import type { ID, OrderStatus, Seat, SeatStatus } from './types.ts'
+import type { ID, LayoutSeat, OrderStatus, SeatAvailability, SeatLayout } from './types.ts'
 
-export const seatStatus: Record<SeatStatus, string> = {
-  AVAILABLE: '可选', HELD: '已预留', SOLD: '已售', DISABLED: '停用',
-}
 export const orderStatus: Record<OrderStatus, string> = {
   PENDING_PAYMENT: '待支付', PAID: '已支付', CANCELLED: '已取消', EXPIRED: '已过期',
 }
@@ -55,8 +52,29 @@ export function countdown(expiresAt: string, now: number) {
   return { seconds, label: String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0') }
 }
 
-export function layoutSeats(seats: Seat[]) {
-  const groups = new Map<string, { rows: Map<string, Map<number, Seat[]>>; widths: Map<number, number> }>()
+// Date.parse 只保留毫秒，单独比较小数部分以保留数据库快照精度。
+export function snapshotAtLeast(incoming: string, current: string) {
+  const nextMillis = Date.parse(incoming)
+  const currentMillis = Date.parse(current)
+  const fraction = (value: string) => (value.match(/\.(\d+)/)?.[1] ?? '').padEnd(9, '0')
+  return nextMillis > currentMillis || (nextMillis === currentMillis && fraction(incoming) >= fraction(current))
+}
+
+export function mergeAvailability(layout: SeatLayout, availability: SeatAvailability): SeatLayout | undefined {
+  const updates = new Map(availability.seats.map(seat => [seat.seat_id, seat]))
+  if (availability.seats.length !== layout.seats.length || updates.size !== layout.seats.length ||
+      layout.seats.some(seat => !updates.has(seat.seat_id))) return
+  return {
+    ...availability,
+    seats: layout.seats.map(seat => {
+      const { selectable, price_minor } = updates.get(seat.seat_id)!
+      return { ...seat, selectable, price_minor }
+    }),
+  }
+}
+
+export function layoutSeats(seats: LayoutSeat[]) {
+  const groups = new Map<string, { rows: Map<string, Map<number, LayoutSeat[]>>; widths: Map<number, number> }>()
   for (const seat of seats) {
     if (!groups.has(seat.section_code)) groups.set(seat.section_code, { rows: new Map(), widths: new Map() })
     const group = groups.get(seat.section_code)!

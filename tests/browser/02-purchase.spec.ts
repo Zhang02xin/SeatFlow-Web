@@ -15,9 +15,9 @@ test('影片分页、切换场次、两座建单、支付、历史及移动端',
   await expect(page).toHaveURL(/\/showtimes\/2012\/seats$/)
   await available(page,'1005')
   await page.goto(firstShow)
-  await expect(seat(page,'1001')).toHaveAttribute('data-status','SOLD')
-  await expect(seat(page,'1003')).toHaveAttribute('data-status','HELD')
-  await expect(seat(page,'1004')).toHaveAttribute('data-status','DISABLED')
+  await expect(seat(page,'1001')).toHaveAttribute('data-status','UNAVAILABLE')
+  await expect(seat(page,'1003')).toHaveAttribute('data-status','UNAVAILABLE')
+  await expect(seat(page,'1004')).toHaveAttribute('data-status','UNAVAILABLE')
   await page.getByRole('button',{name:/^B 区/}).click()
   await available(page,'1049')
   await page.getByRole('button',{name:/^A 区/}).click()
@@ -46,13 +46,13 @@ test('影片分页、切换场次、两座建单、支付、历史及移动端',
   await page.goto('/orders')
   await expect(page.locator('[data-order-id="'+id+'"]')).toHaveCount(0)
   await page.goto(firstShow)
-  await expect(seat(page,'1005')).toHaveAttribute('data-status','SOLD')
+  await expect(seat(page,'1005')).toHaveAttribute('data-status','UNAVAILABLE')
   const phone=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true})
   try {
     const mobile=await phone.newPage()
     await mobile.goto(firstShow)
     await expect(mobile.getByRole('heading',{name:'影厅座位图'})).toBeVisible()
-    await expect(seat(mobile,'1005')).toHaveAttribute('data-status','SOLD')
+    await expect(seat(mobile,'1005')).toHaveAttribute('data-status','UNAVAILABLE')
     expect(await mobile.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
     await capture(mobile,'06-mobile')
   } finally { await phone.close() }
@@ -93,7 +93,7 @@ test('两个隔离窗口真实争抢，各有一个 201 和一个 409',async ({p
     const loser=winner===page?other:page
     await expect(winner.getByTestId('order-status')).toHaveText('待支付')
     await expect(loser.getByTestId('booking-error')).toContainText('409 · SEAT_UNAVAILABLE')
-    await expect(seat(loser,'1008')).toHaveAttribute('data-status','HELD')
+    await expect(seat(loser,'1008')).toHaveAttribute('data-status','UNAVAILABLE')
     console.log('浏览器争抢状态',a.status(),b.status())
   } finally { await context.close() }
 })
@@ -110,7 +110,7 @@ test('多座位订单冲突时整单失败', async ({page,browser})=>{
     await page.getByRole('button',{name:'确认选座'}).click()
     await expect(page.getByTestId('booking-error')).toContainText('SEAT_UNAVAILABLE')
     await available(page,'1009')
-    await expect(seat(page,'1010')).toHaveAttribute('data-status','HELD')
+    await expect(seat(page,'1010')).toHaveAttribute('data-status','UNAVAILABLE')
   } finally { await context.close() }
 })
 

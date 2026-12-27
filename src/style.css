@@ -116,9 +116,7 @@ main { flex: 1; }
 .seat { width: var(--seat-size); height: var(--seat-size); padding: 0; border-radius: 9px 9px 6px 6px; border: 1px solid currentColor; font-size: clamp(10px,1vw,12px); font-weight: 760; cursor: pointer; }
 .AVAILABLE { background: #ece4ff; color: #6339bf; border-color: #c9b4f3; }
 .seat.AVAILABLE:not(:disabled):hover { background: #d8c8fa; }
-.HELD { background: #fff0c8; color: #73521c; border-color: #e6c27b; }
-.SOLD { background: #dfdbe7; color: #554c65; border-color: #c7becf; }
-.DISABLED { background: repeating-linear-gradient(135deg,#f6f3fa,#f6f3fa 4px,#e6e0ed 4px,#e6e0ed 5px); color: #675b72; border-color: #d7cede; }
+.UNAVAILABLE { background: #dfdbe7; color: #554c65; border-color: #c7becf; }
 .SELECTED { background: #6439e3; color: white; border-color: #6439e3; }
 .legend { display: flex; flex-wrap: wrap; gap: 15px; margin-top: 13px; color: var(--muted); font-size: 12px; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }

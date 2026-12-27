@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { onBeforeUnmount, ref, watch } from 'vue'
 import { Sparkles } from 'lucide-vue-next'
 import { api, errorText } from '../api'
 import { money, seatLabel } from '../domain'
-import type { Choice, Recommendations, SeatMap } from '../types'
+import type { Choice, Recommendations, SeatLayout } from '../types'
 
-const props = defineProps<{ map: SeatMap; sections: string[]; disabled: boolean; active?: Choice; signal: AbortSignal }>()
+const props = defineProps<{ map: SeatLayout; sections: string[]; disabled: boolean; active?: Choice; signal: AbortSignal }>()
 const emit = defineEmits<{ select: [choice?: Choice]; searching: [busy: boolean] }>()
 const count = ref(2)
 const budget = ref('')
@@ -19,6 +19,11 @@ watch([count, budget, area, preference, together], () => {
   result.value = undefined
   error.value = ''
   if (props.active) emit('select')
+})
+
+onBeforeUnmount(() => {
+  // 币种、售卖状态或布局变化可以在推荐请求完成前卸载组件。
+  if (busy.value) emit('searching', false)
 })
 
 async function recommend() {
